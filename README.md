@@ -368,6 +368,6 @@ Planned Phase 2 optimization:
 sql DELETE FROM query_cache;
 Run that in your Neon SQL editor.
 2. Re-run the seed script:
-bash npx dotenv -e .env.development.local -- npx tsx scripts/seed-xml.ts
+npx dotenv -e .env.development.local -- npx tsx scripts/seed-xml.ts
 The seed uses upsert so it will update existing rows in content_sections automatically — no need to delete them first. Only the cache needs manual clearing since cached answers may reference outdated content.
 FUTURE WORK: You can also automate the cache clear as part of the seed, Add it to the end of seed-xml.ts so it's one command instead of two.
