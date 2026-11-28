@@ -76,10 +76,13 @@ HCI principles and UI standards for responsiveness and accessibility.
   <start>June 2026</start>
   <end>Present</end>
   <bullets>
-    <bullet>Apply ML models (CNNs, RNNs, transformers) to spectrograms and time-series audio data for pattern recognition</bullet>
-    <bullet>Build data preprocessing pipelines for audio normalization, noise reduction, and feature extraction (MFCCs, mel-spectrograms)</bullet>
-    <bullet>Develop and maintain responsive, component-based UIs using React 18, leveraging concurrent rendering features (useTransition, useDeferredValue) for improved UX under heavy load</bullet>
-    <bullet>Build reusable component libraries following accessibility (WCAG) and design system standards </bullet>
+  <bullet>Trained and evaluated CNN classifiers on labeled hydrophone spectrograms to detect orca calls in real time.</bullet>
+  <bullet>Designed and integrated Playwright for cross-browser (Chromium, Firefox, WebKit) and accessibility (axe-core) testing, replacing an undocumented BrowserStack process and laying the groundwork for automated UI review.</bullet>
+  <bullet>Designing a RAG chatbot and AI-assisted workflows to improve how users interact with the application.</bullet>
+    <!-- <bullet>Applied a CNN to mel spectrograms of live hydrophone audio for real-time orca call detection, processing 1-second chunks through a normalization and Hanning FFT pipeline before classification</bullet>
+    <bullet>Built an audio preprocessing pipeline covering resampling, amplitude normalization, zero-padding, and mel spectrogram extraction as CNN input features</bullet>
+    <bullet>Built a three-panel Next.js 14 UI using React 18’s useTransition and useDeferredValue to keep the interface responsive during multi-second CNN and LLM inference calls</bullet>
+    <bullet>Built a WCAG-accessible component library &amp; documented in Storybook</bullet> -->
   </bullets>
 </job>
 <job>
@@ -96,8 +99,8 @@ HCI principles and UI standards for responsiveness and accessibility.
   </bullets>
 </job>
 <job>
-  <company>Mobile Tech Lead — VitalConnect</company>
-  <title>Software Engineer / UI Architect</title>
+  <company>VitalConnect</company>
+  <title>Mobile Tech Lead</title>
   <location>San Jose, CA</location>
   <start>Aug 2018</start>
   <end>July 2025</end>
@@ -173,7 +176,7 @@ HCI principles and UI standards for responsiveness and accessibility.
   <education>
     <degree>
       <school>University of Illinois, Chicago</school>
-      <credential>Masters in Computer Science, HCI</credential>
+      <credential>Masters in Computer Science</credential>
     </degree>
     <degree>
       <school>VTU, India</school>
@@ -206,7 +209,7 @@ HCI principles and UI standards for responsiveness and accessibility.
 <projects>
   <project>
     <name>HailARide — Autonomous Taxi Hailing Platform (AWS Strands Hackathon)</name>
-    <description>Polyglot monorepo with a Go API gateway and fleet coordinator, Python FastAPI with Strands Decider 2B and Amazon Bedrock Guardrails, and a React/Mapbox live map for a simulated fleet. Designed for scale on DynamoDB (TTL, storage-interface pattern), with multi-stage Docker builds, docker-compose, SAM/Lambda deployment, and an architecture diagram.</description>
+    <description>Polyglot monorepo with a Go API gateway and fleet coordinator, Python FastAPI with Strands Decider 2B (Decision model) and Amazon Bedrock Guardrails, and a React/Mapbox live map for a simulated fleet. Designed for scale on DynamoDB (TTL, storage-interface pattern), with multi-stage Docker builds, docker-compose, SAM/Lambda deployment, and an architecture diagram.</description>
     <link>https://github.com/cherylfernandes07/hailaride</link>
   </project>
   <project>
@@ -218,6 +221,10 @@ HCI principles and UI standards for responsiveness and accessibility.
     <description>Five cooperating agents using the A2A protocol, with FastAPI, Next.js, Groq, Redis, NeonDB, and Clerk auth. Deployed on Railway and Vercel.</description>
     <link>https://github.com/cherylfernandes07/travel-planner-a2a</link>
   </project>
+  <project>
+    <name>DeskMate</name>
+    <description>AI front-desk SaaS for small businesses. Personal agent with multimodal input, persistent memory (Cognee), and real-time call handling.</description>
+  </project>  
 </projects>
   <!-- ========== ACADEMIC WORK ========== -->
   <!-- <academic>
