@@ -364,10 +364,9 @@ Planned Phase 2 optimization:
 
 ## If the resume.xml file changes,
 
-1. Clear the old cache (so stale answers don't get served after your content changes):
+1. In the Neon SQL Editor on Vercel, Clear the old cache (so stale answers don't get served after your content changes):
 sql DELETE FROM query_cache;
-Run that in your Neon SQL editor.
-2. Re-run the seed script:
+2. Re-run the seed script from your local terminal:
 npx dotenv -e .env.development.local -- npx tsx scripts/seed-xml.ts
 The seed uses upsert so it will update existing rows in content_sections automatically — no need to delete them first. Only the cache needs manual clearing since cached answers may reference outdated content.
 FUTURE WORK: You can also automate the cache clear as part of the seed, Add it to the end of seed-xml.ts so it's one command instead of two.
