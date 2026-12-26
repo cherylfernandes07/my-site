@@ -325,7 +325,7 @@ export default function Chat() {
                   onClick={handleGoBack}
                   className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-500 hover:bg-slate-50 transition"
                 >
-                  ← Go back
+                  Go back ← 
                 </button>
                 <button
                   onClick={handleKnowMore}
