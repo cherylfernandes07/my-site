@@ -204,7 +204,7 @@ export default function Chat() {
     await callGemini(query);
   }
 
-  function handleDismiss() {
+  function handleGoBack() {
     setFuseResults([]);
     setPendingQuery(null);
   }
@@ -322,10 +322,10 @@ export default function Chat() {
               </p>
               <div className="flex gap-2">
                 <button
-                  onClick={handleDismiss}
+                  onClick={handleGoBack}
                   className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-500 hover:bg-slate-50 transition"
                 >
-                  Dismiss
+                  ← Go back
                 </button>
                 <button
                   onClick={handleKnowMore}
