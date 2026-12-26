@@ -4,6 +4,7 @@ import { FormEvent, useRef, useEffect, useState } from "react";
 import { useChat } from "@ai-sdk/react";
 import ReactMarkdown from "react-markdown";
 import { searchByCategory } from "@/lib/category-search";
+import { getFollowUpQuestions, STARTER_QUESTIONS } from "@/lib/suggested-questions";
 import Fuse from "fuse.js";
 
 // ─────────────────────────────────────────
@@ -88,7 +89,7 @@ function isRateLimitError(err: unknown): boolean {
 // ─────────────────────────────────────────
 export default function Chat() {
   const [input, setInput] = useState("");
-  const { messages, sendMessage, status } = useChat({
+  const { messages, setMessages, sendMessage, status } = useChat({
   onError: (error) => {
     if (isRateLimitError(error)) {
       setRateLimitHit(true);
@@ -106,6 +107,9 @@ export default function Chat() {
   const [pendingQuery, setPendingQuery] = useState<string | null>(null);
   const fuseRef = useRef<Fuse<ResumeSection> | null>(null);
   const sectionsRef = useRef<ResumeSection[]>([]);
+
+  // Questions asked in this chat, so follow-ups can suggest something new
+  const [askedQuestions, setAskedQuestions] = useState<string[]>([]);
 
   // Rate limit state
   const [rateLimitHit, setRateLimitHit] = useState(false);
@@ -143,6 +147,7 @@ export default function Chat() {
 
   // ── Core: whole categories, then Fuse, then Gemini ──
   async function handleQuery(text: string) {
+    setAskedQuestions(asked => [...asked, text]);
     setFuseResults([]);
     setPendingQuery(null);
 
@@ -204,16 +209,19 @@ export default function Chat() {
     await callGemini(query);
   }
 
+  // Clears the conversation and returns to the initial screen
+  function handleStartOver() {
+    setMessages([]);
+    setAskedQuestions([]);
+    setInput("");
+  }
+
   function handleGoBack() {
     setFuseResults([]);
     setPendingQuery(null);
   }
 
-  const suggestedQuestions = [
-    "What are the key skills?",
-    "Summarize the experience",
-    "What projects have been completed?"
-  ];
+  const followUpQuestions = getFollowUpQuestions(askedQuestions);
 
   return (
     <div className="flex h-full min-h-[calc(100vh-2rem)] flex-col rounded-[2rem] border border-slate-200 bg-white/90 p-4 shadow-2xl shadow-slate-900/5 backdrop-blur lg:min-h-[calc(100vh-2.5rem)]">
@@ -271,7 +279,7 @@ export default function Chat() {
             <p className="text-xs font-semibold uppercase tracking-[0.3em] text-slate-500 mb-3">
               Suggested Questions
             </p>
-            {suggestedQuestions.map((question) => (
+            {STARTER_QUESTIONS.map((question) => (
               <button
                 key={question}
                 onClick={() => handleSuggestedQuestion(question)}
@@ -323,19 +331,49 @@ export default function Chat() {
               <div className="flex gap-2">
                 <button
                   onClick={handleGoBack}
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-500 hover:bg-slate-50 transition"
+                  className="whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-500 hover:bg-slate-50 transition"
                 >
                   Go back ← 
                 </button>
                 <button
                   onClick={handleKnowMore}
                   disabled={isLoading}
-                  className="rounded-xl bg-slate-950 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 transition disabled:opacity-50"
+                  className="whitespace-nowrap rounded-xl bg-slate-950 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 transition disabled:opacity-50"
                 >
                   Ask Gemini →
                 </button>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* Next steps under the latest answer */}
+        {messages.length > 0 && !isLoading && fuseResults.length === 0 && (
+          <div className="space-y-2 pt-1">
+            {followUpQuestions.length > 0 && (
+              <>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-500">
+                  Keep exploring
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {followUpQuestions.map((question) => (
+                    <button
+                      key={question}
+                      onClick={() => handleSuggestedQuestion(question)}
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-left text-xs text-slate-700 transition hover:bg-blue-50 hover:border-blue-300"
+                    >
+                      {question}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            <button
+              onClick={handleStartOver}
+              className="text-xs text-slate-500 underline-offset-2 transition hover:text-slate-900 hover:underline"
+            >
+              ← Start over
+            </button>
           </div>
         )}
 

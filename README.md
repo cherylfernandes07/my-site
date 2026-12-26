@@ -173,6 +173,7 @@ my-site/
 │   ├── db.ts                         # Neon client, resume search and answer cache
 │   ├── keywords.ts                   # Search words, shared by seeding and search
 │   ├── resume-parser.ts              # Splits the resume XML into sections
+│   ├── suggested-questions.ts        # Starter and follow-up suggestions
 │   ├── category-search.ts            # Lists a whole category, such as every job
 │   ├── chunker.ts                    # Vector search experiment
 │   ├── embeddings.ts                 # Vector search experiment
@@ -213,6 +214,8 @@ The resume is transformed server-side from XML to HTML using XSLT, ensuring:
 
 **Features:**
 - **Suggested Questions:** 3 starter prompts appear when no messages exist
+- **Keep Exploring:** After each answer, up to 3 questions on topics not covered yet, answered in the browser without using Gemini
+- **Start Over:** Clears the conversation and returns to the starter prompts
 - **Auto-scroll:** Messages container auto-scrolls to latest when new messages arrive
 - **Loading Indicator:** Animated spinner + 3 pulsing dots during response generation
 - **Markdown Rendering:** Chat responses support full Markdown formatting
