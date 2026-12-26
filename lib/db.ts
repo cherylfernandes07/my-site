@@ -4,6 +4,7 @@
 
 import { neon, neonConfig } from '@neondatabase/serverless';
 import crypto from 'crypto';
+import { toSearchWords } from './keywords';
 
 // ─────────────────────────────────────────
 // Client
@@ -132,10 +133,7 @@ export async function retrieveSections(
 ): Promise<ContentSection[]> {
   const { sources, limit = 6 } = options;
 
-  // Build keyword array from the query (simple split + dedupe)
-  const keywords = [...new Set(
-    query.toLowerCase().replace(/[^\w\s]/g, '').split(/\s+/).filter(w => w.length > 2)
-  )];
+  const keywords = toSearchWords(query);
 
   // If no keywords, return empty
   if (keywords.length === 0) return [];
@@ -209,6 +207,28 @@ export async function retrieveSections(
   `;
 
   return rows as ContentSection[];
+}
+
+
+// ─────────────────────────────────────────
+// Retrieval: search with conversation context
+// A follow-up like "what technology was used there?" doesn't name its subject,
+// so recent questions are searched too. They get their own search, so an old
+// topic can't push out results for the current question.
+// ─────────────────────────────────────────
+export async function retrieveSectionsForChat(
+  question: string,
+  previousQuestions: string[] = []
+): Promise<ContentSection[]> {
+  const recent = previousQuestions.slice(-3).join(' ');
+
+  const [current, context] = await Promise.all([
+    retrieveSections(question, { limit: 6 }),
+    recent ? retrieveSections(recent, { limit: 3 }) : [],
+  ]);
+
+  const seen = new Set(current.map(s => s.id));
+  return [...current, ...context.filter(s => !seen.has(s.id))];
 }
 
 

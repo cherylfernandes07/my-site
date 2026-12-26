@@ -8,7 +8,7 @@ import { google } from "@ai-sdk/google";
 import {
   getCachedAnswer,
   setCachedAnswer,
-  retrieveSections,
+  retrieveSectionsForChat,
   type ContentSection,
 } from "@/lib/db";
 
@@ -31,6 +31,17 @@ ${contextBlocks}
 --- END CONTEXT ---`;
 }
 
+// Message text, from either the parts format or a plain content string
+type ChatMessage = {
+  role?: string;
+  parts?: { type: string; text?: string }[];
+  content?: string;
+};
+
+function getMessageText(message?: ChatMessage): string {
+  return message?.parts?.find(p => p.type === "text")?.text ?? message?.content ?? "";
+}
+
 export async function POST(req: Request) {
   const { messages } = await req.json();
 
@@ -41,11 +52,7 @@ export async function POST(req: Request) {
     );
   }
 
-  const lastMessageText = messages[messages.length - 1];
-  const lastMessage =
-    lastMessageText?.parts?.find((p: { type: string }) => p.type === "text")?.text ??
-    lastMessageText?.content ??
-    "";
+  const lastMessage = getMessageText(messages[messages.length - 1]);
 
   // Input validation: Empty/whitespace message and sensitive topics
   const blockedKeywords = ["password", "credit card", "ssn", "social security"];
@@ -99,7 +106,10 @@ export async function POST(req: Request) {
   }
 
   // ── Step 2: Retrieve relevant sections ──────────
-  const sections = await retrieveSections(lastMessage, { limit: 6 });
+  const previousQuestions = (messages.slice(0, -1) as ChatMessage[])
+    .filter(m => m.role === "user")
+    .map(getMessageText);
+  const sections = await retrieveSectionsForChat(lastMessage, previousQuestions);
 
   if (sections.length === 0) {
     return new Response(

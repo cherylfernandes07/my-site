@@ -3,6 +3,7 @@
 // Kept separate from scripts/seed-xml.ts so it can be tested without a database.
 
 import { XMLParser } from 'fast-xml-parser';
+import { toSearchWords } from './keywords';
 
 // ─────────────────────────────────────────
 // XML → section chunks
@@ -20,14 +21,7 @@ export interface ResumeSection {
 }
 
 function extractKeywords(text: string): string[] {
-  // Simple keyword extraction: lowercase words over 3 chars, deduped
-  return [...new Set(
-    text
-      .toLowerCase()
-      .replace(/[^\w\s]/g, '')
-      .split(/\s+/)
-      .filter(w => w.length > 3)
-  )].slice(0, 50); // cap at 50 keywords per section
+  return toSearchWords(text).slice(0, 50); // cap at 50 keywords per section
 }
 
 export function parseResumeXml(xmlContent: string): ResumeSection[] {
@@ -101,11 +95,13 @@ export function parseResumeXml(xmlContent: string): ResumeSection[] {
     const start   = job.start ?? '';
     const end     = job.end   ?? 'Present';
     const dates   = [start, end].filter(Boolean).join(' – ');
+    const location = job.location ?? '';
     const desc    = job.description ?? '';
     const bullets: string[] = job.bullets?.bullet ?? [];
     const content = [
       role     && `Role: ${role}`,
       dates    && `Dates: ${dates}`,
+      location && `Location: ${location}`,
       desc     && `Summary: ${desc}`,
       bullets.length && `Highlights:\n${bullets.map(b => `- ${b}`).join('\n')}`,
     ].filter(Boolean).join('\n');
@@ -114,7 +110,7 @@ export function parseResumeXml(xmlContent: string): ResumeSection[] {
       section_key: `experience.${company.toLowerCase().replace(/[\s,.()/]+/g, '_').replace(/_+/g, '_')}`,
       title: `${role} at ${company}`,
       content,
-      keywords: extractKeywords(`${company} ${role} ${desc} ${bullets.join(' ')}`),
+      keywords: extractKeywords(`${company} ${role} ${location} ${desc} ${bullets.join(' ')}`),
     });
   });
 
@@ -124,12 +120,19 @@ export function parseResumeXml(xmlContent: string): ResumeSection[] {
   degrees.forEach((edu: any) => {
     const school     = edu.school ?? edu.institution ?? 'Unknown School';
     const credential = edu.credential ?? edu.degree ?? '';
-    const content    = [credential, school].filter(Boolean).join('\n');
+    // Labelled, because the resume itself never says "degree" or "education"
+    const content    = [
+      'Education',
+      credential && `Degree: ${credential}`,
+      `School: ${school}`,
+    ].filter(Boolean).join('\n');
     sections.push({
       section_key: `education.${school.toLowerCase().replace(/[\s,]+/g, '_')}`,
       title: `${credential} – ${school}`,
       content,
-      keywords: extractKeywords(`${school} ${credential}`),
+      keywords: extractKeywords(
+        `${school} ${credential} education degree degrees school college university study studied graduate graduated`
+      ),
     });
   });
 

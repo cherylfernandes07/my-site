@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const fake = vi.hoisted(() => ({
   cache: new Map<string, { answer: string; sources_used: string[]; hit_count: number }>(),
   sections: [] as Record<string, unknown>[],
+  // Set this to return different sections for different searches.
+  search: undefined as undefined | ((words: string[]) => Record<string, unknown>[]),
   retrievals: [] as unknown[][],
   model: undefined as unknown,
 }));
@@ -27,7 +29,8 @@ vi.mock('@neondatabase/serverless', () => ({
     }
     if (/FROM\s+content_sections/.test(query)) {
       fake.retrievals.push(values);
-      return fake.sections;
+      const words = values.find(Array.isArray) as string[];
+      return fake.search ? fake.search(words) : fake.sections;
     }
     throw new Error(`Unexpected query: ${query}`);
   },
@@ -81,6 +84,7 @@ async function chat(...turns: string[]) {
 beforeEach(() => {
   fake.cache.clear();
   fake.retrievals.length = 0;
+  fake.search = undefined;
   fake.sections = [
     {
       id: '1',
@@ -132,6 +136,12 @@ describe('answering', () => {
   });
 });
 
+it('searches for short names such as EY and Go', async () => {
+  geminiAnswers('Yes.');
+  await chat('Was Go used at EY?');
+  expect(fake.retrievals[0]).toContainEqual(['go', 'used', 'ey']);
+});
+
 describe('cache', () => {
   it('answers a repeated question from the cache, ignoring case and punctuation', async () => {
     const model = geminiAnswers('Angular apps.');
@@ -174,13 +184,45 @@ describe('cache', () => {
   });
 });
 
-// Known bug: this test describes the correct behaviour. Vitest reports it as
-// passing while the bug exists, and as failing once it is fixed. When that
-// happens, remove ".fails".
 describe('follow-up questions', () => {
-  it.fails('uses the conversation when searching the resume', async () => {
-    geminiAnswers('Angular.');
-    await chat('What was built at Acme?', 'Several apps.', 'What technology was used there?');
-    expect(JSON.stringify(fake.retrievals).toLowerCase()).toContain('acme');
+  const section = (id: string, content: string) => ({
+    id, content, source_slug: 'xml', section_key: id, title: id, keywords: [],
+  });
+  const acme = section('acme', 'Built Angular apps.');
+  const degree = section('degree', 'Studied computer science.');
+
+  beforeEach(() => {
+    fake.search = words => [
+      ...(words.includes('acme') ? [acme] : []),
+      ...(words.includes('degree') ? [degree] : []),
+    ];
+  });
+
+  it.each([
+    ['the previous question', ['What was built at Acme?', 'Apps.', 'What technology was used there?']],
+    ['an earlier question', ['What was built at Acme?', 'Apps.', 'Which tools?', 'Several.', 'Tell me more']],
+  ])('finds the topic from %s', async (_name, turns) => {
+    const model = geminiAnswers('Angular.');
+    expect((await chat(...turns)).status).toBe(200);
+    expect(JSON.stringify(model.doStreamCalls[0].prompt)).toContain('Built Angular apps.');
+  });
+
+  it('puts the new topic first when the subject changes', async () => {
+    const model = geminiAnswers('Computer science.');
+    await chat('What was built at Acme?', 'Apps.', 'What degree?');
+    const prompt = JSON.stringify(model.doStreamCalls[0].prompt);
+    expect(prompt).toContain('Studied computer science.');
+    expect(prompt.indexOf('Studied computer science.')).toBeLessThan(prompt.indexOf('Built Angular apps.'));
+  });
+
+  it('includes a section only once when both searches find it', async () => {
+    const model = geminiAnswers('Angular.');
+    await chat('What was built at Acme?', 'Apps.', 'Was Acme fun?');
+    expect(JSON.stringify(model.doStreamCalls[0].prompt).split('Built Angular apps.')).toHaveLength(2);
+  });
+
+  it('does not search assistant replies', async () => {
+    geminiAnswers();
+    expect((await chat('Hello there', 'Ask me about Acme.', 'Tell me more')).status).toBe(400);
   });
 });

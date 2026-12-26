@@ -243,7 +243,7 @@ Independent AI projects include a multi-agent travel planner and an insurance ve
     <link>https://github.com/cherylfernandes07/hailaride</link>
   </project>
   <project>
-    <name>LoopChat — AI Prior-Authorization Platform (Alibaba Cloud x AMD Agent Builder Challenge)(Sep 2026 - Aug 2026)</name>
+    <name>LoopChat — AI Prior-Authorization Platform (Alibaba Cloud x AMD Agent Builder Challenge)(Aug 2026 - Sep 2026)</name>
     <description>Co-built a Next.js tool that used Qwen and RAG to check insurance coverage for procedures, with Alibaba Cloud Function Compute hibernating containers while requests were pending to lower estimated compute costs by 90% compared with keeping them running.</description>
   </project>
   <project>

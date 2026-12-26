@@ -52,13 +52,17 @@ describe('parseResumeXml with the test resume', () => {
     expect(parseResumeXml('<resume></resume>')).toEqual([]);
   });
 
-  // Known bug: remove ".fails" once fixed.
-  it.fails('keeps the location of a job', () => {
+  it('keeps the location of a job', () => {
     expect(byKey('experience.acme_health_inc_').content).toContain('Redwood City, CA');
   });
 
-  // Known bug: remove ".fails" once fixed.
-  it.fails('keeps short skill names such as Go as keywords', () => {
+  it('labels education so questions about degrees can find it', () => {
+    const school = byKey('education.state_university');
+    expect(school.content).toBe('Education\nDegree: BS Computer Science\nSchool: State University');
+    expect(school.keywords).toEqual(expect.arrayContaining(['education', 'degree', 'studied']));
+  });
+
+  it('keeps short skill names such as Go as keywords', () => {
     expect(byKey('skills.languages').keywords).toContain('go');
   });
 });
