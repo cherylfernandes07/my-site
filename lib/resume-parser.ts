@@ -108,7 +108,7 @@ export function parseResumeXml(xmlContent: string): ResumeSection[] {
 
     sections.push({
       section_key: `experience.${company.toLowerCase().replace(/[\s,.()/]+/g, '_').replace(/_+/g, '_')}`,
-      title: `${role} at ${company}`,
+      title: `Experience: ${[company, role].filter(Boolean).join(' — ')}`,
       content,
       keywords: extractKeywords(`${company} ${role} ${location} ${desc} ${bullets.join(' ')}`),
     });
@@ -131,7 +131,7 @@ export function parseResumeXml(xmlContent: string): ResumeSection[] {
 
     sections.push({
       section_key: 'experience_overview',
-      title: 'Work History Overview',
+      title: 'Experience Overview: Work Experience and Job History',
       content,
       keywords: extractKeywords(
         'work worked working history experience career company companies employer employers employment job jobs role roles position positions'

@@ -173,6 +173,7 @@ my-site/
 │   ├── db.ts                         # Neon client, resume search and answer cache
 │   ├── keywords.ts                   # Search words, shared by seeding and search
 │   ├── resume-parser.ts              # Splits the resume XML into sections
+│   ├── category-search.ts            # Lists a whole category, such as every job
 │   ├── chunker.ts                    # Vector search experiment
 │   ├── embeddings.ts                 # Vector search experiment
 │   └── pinecone.ts                   # Vector search experiment
@@ -223,7 +224,7 @@ The resume is transformed server-side from XML to HTML using XSLT, ensuring:
 
 **Answering a question:**
 
-1. The browser searches the sections with Fuse.js and shows any matches instantly, with no AI call. The visitor can then choose **Ask Gemini**. If nothing matches, the question goes straight to Gemini.
+1. The browser looks for an instant answer, with no AI call. A question about a whole category, such as "Summarize work experience", lists every section in it. Anything else is searched with Fuse.js, which shows the closest matches. The visitor can then choose **Ask Gemini**. If nothing matches, the question goes straight to Gemini.
 2. For the first question in a chat, the API checks the answer cache. Follow-ups skip it, because a question like "tell me more" means something different in each chat.
 3. Postgres finds up to 6 matching sections, ranked by full-text search and keyword overlap. For follow-ups, up to 3 more come from a search of the last three questions, which keeps the topic.
 4. Gemini gets those sections with the conversation, and is told to answer only from them and to say when the answer isn't there.
@@ -236,6 +237,7 @@ Search matches words, not meaning: the chatbot doesn't use embeddings. The Pinec
 Many resume questions can be answered by showing the matching section, so the chat searches in the browser before calling Gemini:
 
 - **Saves tokens:** Gemini is only called when the visitor clicks **Ask Gemini**, or when nothing matches.
+- **Shows complete lists:** category questions show every job, project or skill group, not just the closest matches.
 - **Responds instantly:** the sections load once with the page, so searching them needs no further server requests.
 - **Works as a backup:** if the Gemini quota runs out, visitors can still search the resume.
 

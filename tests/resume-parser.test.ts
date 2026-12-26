@@ -33,7 +33,7 @@ describe('parseResumeXml with the test resume', () => {
 
   it('keeps the role, dates and every highlight for a job', () => {
     const job = byKey('experience.acme_health_inc_');
-    expect(job.title).toBe('Senior Engineer at Acme Health, Inc.');
+    expect(job.title).toBe('Experience: Acme Health, Inc. — Senior Engineer');
     expect(job.content).toContain('Dates: Aug 2018 – July 2025');
     expect(job.content).toContain('- Led a patient monitoring redesign.');
     expect(job.content).toContain('- Shipped Angular components.');

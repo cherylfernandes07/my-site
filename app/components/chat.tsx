@@ -3,6 +3,7 @@
 import { FormEvent, useRef, useEffect, useState } from "react";
 import { useChat } from "@ai-sdk/react";
 import ReactMarkdown from "react-markdown";
+import { searchByCategory } from "@/lib/category-search";
 import Fuse from "fuse.js";
 
 // ─────────────────────────────────────────
@@ -19,7 +20,8 @@ interface ResumeSection {
 
 interface FuseResult {
   item: ResumeSection;
-  score: number;
+  score?: number;  // only for fuzzy matches
+  detail?: string; // replaces the content on category lists
 }
 
 // ─────────────────────────────────────────
@@ -97,11 +99,13 @@ export default function Chat() {
   });
   const isLoading = status === "submitted" || status === "streaming";
   const messagesContainerRef = useRef<HTMLDivElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
 
   // Fuse.js state
   const [fuseResults, setFuseResults] = useState<FuseResult[]>([]);
   const [pendingQuery, setPendingQuery] = useState<string | null>(null);
   const fuseRef = useRef<Fuse<ResumeSection> | null>(null);
+  const sectionsRef = useRef<ResumeSection[]>([]);
 
   // Rate limit state
   const [rateLimitHit, setRateLimitHit] = useState(false);
@@ -118,21 +122,37 @@ export default function Chat() {
       .then(data => {
         if (data.sections) {
           fuseRef.current = new Fuse(data.sections, FUSE_OPTIONS);
+          sectionsRef.current = data.sections;
         }
       })
       .catch(err => console.error("Failed to load resume sections:", err));
   }, []);
 
   useEffect(() => {
-    if (messagesContainerRef.current) {
-      messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
+    const container = messagesContainerRef.current;
+    if (!container) return;
+
+    if (fuseResults.length > 0 && resultsRef.current) {
+      // Start long lists at the first result, not the last
+      container.scrollTop +=
+        resultsRef.current.getBoundingClientRect().top - container.getBoundingClientRect().top;
+    } else {
+      container.scrollTop = container.scrollHeight;
     }
   }, [messages, isLoading, fuseResults]);
 
-  // ── Core: Fuse first, then Gemini ──
+  // ── Core: whole categories, then Fuse, then Gemini ──
   async function handleQuery(text: string) {
     setFuseResults([]);
     setPendingQuery(null);
+
+    // "Summarize work experience" lists every job rather than the closest few
+    const categoryResults = searchByCategory(text, sectionsRef.current);
+    if (categoryResults.length > 0) {
+      setFuseResults(categoryResults);
+      setPendingQuery(text);
+      return;
+    }
 
     if (fuseRef.current) {
       const searchTerms = extractSearchTerms(text);
@@ -266,24 +286,26 @@ export default function Chat() {
 
         {/* Fuse.js results */}
         {fuseResults.length > 0 && (
-          <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4 space-y-3">
+          <div ref={resultsRef} className="rounded-2xl border border-blue-200 bg-blue-50 p-4 space-y-3">
             <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-blue-500">
               Quick Results
             </p>
 
-            {fuseResults.map(({ item, score }) => (
+            {fuseResults.map(({ item, score, detail }) => (
               <div
                 key={item.id ?? item.section_key}
                 className="rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-700"
               >
                 <div className="flex items-center justify-between mb-1">
                   <span className="font-semibold text-slate-900">{item.title}</span>
-                  <span className="text-[10px] text-slate-400">
-                    {Math.round((1 - (score ?? 0)) * 100)}% match
-                  </span>
+                  {score !== undefined && (
+                    <span className="text-[10px] text-slate-400">
+                      {Math.round((1 - score) * 100)}% match
+                    </span>
+                  )}
                 </div>
                 <p className="text-xs text-slate-500 leading-5 line-clamp-3">
-                  {item.content}
+                  {detail ?? item.content}
                 </p>
               </div>
             ))}
@@ -291,7 +313,12 @@ export default function Chat() {
             {/* Footer CTA */}
             <div className="flex items-center justify-between pt-1 border-t border-blue-100">
               <p className="text-xs text-slate-500">
-                Results using <span className="font-semibold text-blue-600">Fuse.js</span> — Would you like to know more?
+                {fuseResults[0].score === undefined ? (
+                  "From the resume"
+                ) : (
+                  <>Results using <span className="font-semibold text-blue-600">Fuse.js</span></>
+                )}{" "}
+                — Would you like to know more?
               </p>
               <div className="flex gap-2">
                 <button
