@@ -12,9 +12,9 @@ describe('getFollowUpQuestions', () => {
 
   it('skips topics already asked about, however they were worded', () => {
     expect(getFollowUpQuestions(['Summarize Work Experience', 'List her skills'])).toEqual([
-      'What projects have been completed?',
-      "What is Cheryl's education?",
-      'What certifications does Cheryl have?',
+      'Recent Projects',
+      'Education',
+      'Certifications',
     ]);
   });
 

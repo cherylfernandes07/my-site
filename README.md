@@ -175,6 +175,7 @@ my-site/
 │   ├── resume-parser.ts              # Splits the resume XML into sections
 │   ├── suggested-questions.ts        # Starter and follow-up suggestions
 │   ├── category-search.ts            # Lists a whole category, such as every job
+│   ├── chat-errors.ts                # What to show when an answer fails
 │   ├── chunker.ts                    # Vector search experiment
 │   ├── embeddings.ts                 # Vector search experiment
 │   └── pinecone.ts                   # Vector search experiment
@@ -215,6 +216,7 @@ The resume is transformed server-side from XML to HTML using XSLT, ensuring:
 **Features:**
 - **Suggested Questions:** 3 starter prompts appear when no messages exist
 - **Keep Exploring:** After each answer, up to 3 questions on topics not covered yet, answered in the browser without using Gemini
+- **Error Message:** If an answer fails, says so and offers **Try again**; if the Gemini quota has run out, points to browser search instead
 - **Start Over:** Clears the conversation and returns to the starter prompts
 - **Auto-scroll:** Messages container auto-scrolls to latest when new messages arrive
 - **Loading Indicator:** Animated spinner + 3 pulsing dots during response generation

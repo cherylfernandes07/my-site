@@ -4,6 +4,7 @@ import { FormEvent, useRef, useEffect, useState } from "react";
 import { useChat } from "@ai-sdk/react";
 import ReactMarkdown from "react-markdown";
 import { searchByCategory } from "@/lib/category-search";
+import { getChatError, isRateLimitError } from "@/lib/chat-errors";
 import { getFollowUpQuestions, STARTER_QUESTIONS } from "@/lib/suggested-questions";
 import Fuse from "fuse.js";
 
@@ -62,34 +63,12 @@ function extractSearchTerms(query: string): string {
     .join(' ');
 }
 
-function isRateLimitError(err: unknown): boolean {
-  const e = err as { status?: number; message?: string; errorText?: string };
-
-  const blob = [
-    String(e?.status ?? ""),
-    e?.message ?? "",
-    e?.errorText ?? "",
-    JSON.stringify(err ?? ""),
-  ]
-    .join(" ")
-    .toLowerCase();
-
-  return (
-    e?.status === 429 ||
-    blob.includes("429") ||
-    blob.includes("quota") ||
-    blob.includes("resource exhausted") ||
-    blob.includes("rate limit") ||
-    blob.includes("failed after 3 attempts")
-  );
-}
-
 // ─────────────────────────────────────────
 // Component
 // ─────────────────────────────────────────
 export default function Chat() {
   const [input, setInput] = useState("");
-  const { messages, setMessages, sendMessage, status } = useChat({
+  const { messages, setMessages, sendMessage, regenerate, error, clearError, status } = useChat({
   onError: (error) => {
     if (isRateLimitError(error)) {
       setRateLimitHit(true);
@@ -98,6 +77,8 @@ export default function Chat() {
     console.error("Chat stream error:", error);
   },    
   });
+  // The quota has its own notice below
+  const chatError = error && !isRateLimitError(error) ? getChatError(error) : null;
   const isLoading = status === "submitted" || status === "streaming";
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
@@ -212,6 +193,7 @@ export default function Chat() {
   // Clears the conversation and returns to the initial screen
   function handleStartOver() {
     setMessages([]);
+    clearError();
     setAskedQuestions([]);
     setInput("");
   }
@@ -344,6 +326,21 @@ export default function Chat() {
                 </button>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* Failed answer */}
+        {chatError && messages.length > 0 && !isLoading && fuseResults.length === 0 && (
+          <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+            <p className="text-sm leading-6 text-amber-900">{chatError.text}</p>
+            {chatError.canRetry && (
+              <button
+                onClick={() => regenerate()}
+                className="mt-2 rounded-xl bg-slate-950 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-slate-800"
+              >
+                Try again
+              </button>
+            )}
           </div>
         )}
 

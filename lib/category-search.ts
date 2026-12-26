@@ -1,6 +1,6 @@
 // lib/category-search.ts
 // Recognises questions about a whole part of the resume, such as "Summarize
-// work experience" or "What projects have been completed?". The chat answers
+// work experience" or "List recent projects". The chat answers
 // these in the browser by listing every matching section, with no AI call.
 
 type Category = 'experience' | 'projects' | 'skills' | 'education' | 'certifications';
@@ -40,9 +40,13 @@ const FILLER_WORDS = new Set([
   'complete', 'completed', 'describe', 'did', 'do', 'does', 'done', 'each', 'every',
   'fernandes', 'for', 'full', 'give', 'had', 'has', 'have', 'her', 'how', 'in', 'is',
   'key', 'list', 'main', 'many', 'me', 'of', 'on', 'overview', 'please', 'professional',
-  'resume', 'she', 'show', 'summarise', 'summarize', 'summary', 'technical', 'tell',
+  'resume', 'set', 'she', 'show', 'summarise', 'summarize', 'summary', 'technical', 'tell',
   'the', 'to', 'was', 'were', 'what', 'whats', 'where', 'which', 'with', 'you',
 ]);
+
+// "Recent projects" and "current skills" still mean the whole list, which is
+// newest first. "Current job" means one job, so it needs a real answer.
+const TIME_WORDS = new Set(['current', 'recent']);
 
 export function findCategory(question: string): Category | null {
   const words = question
@@ -53,13 +57,16 @@ export function findCategory(question: string): Category | null {
 
   const found = new Set<Category>();
   for (const word of words) {
-    if (SHARED_WORDS.has(word)) continue;
+    if (SHARED_WORDS.has(word) || TIME_WORDS.has(word)) continue;
     const category = (Object.keys(CATEGORY_WORDS) as Category[])
       .find(c => CATEGORY_WORDS[c].includes(word));
     if (!category) return null;
     found.add(category);
   }
 
+  if (words.some(w => TIME_WORDS.has(w)) && (found.size === 0 || found.has('experience'))) {
+    return null;
+  }
   if (found.size === 1) return [...found][0];
   // "Where has Cheryl worked?" or "work history", but not "How does this work?"
   if (found.size === 0 && (words.includes('worked') || words.includes('history'))) {

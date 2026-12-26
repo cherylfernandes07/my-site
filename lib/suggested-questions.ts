@@ -5,15 +5,15 @@
 import { findCategory } from './category-search';
 
 export const STARTER_QUESTIONS = [
-  'What are the key skills?',
-  'Summarize the experience',
-  'What projects have been completed?',
+  'Current Skill Set',
+  'Work Experience',
+  'Recent Projects',
 ];
 
 const ALL_QUESTIONS = [
   ...STARTER_QUESTIONS,
-  "What is Cheryl's education?",
-  'What certifications does Cheryl have?',
+  'Education',
+  'Certifications',
 ];
 
 /** Suggestions on topics the visitor hasn't asked about yet. */
