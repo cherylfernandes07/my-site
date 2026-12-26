@@ -3,10 +3,10 @@
 // Safe to run multiple times — uses upsert so no duplicates.
 //
 // Usage:
-//   npx tsx scripts/seed-xml.ts
-//   npx tsx scripts/seed-xml.ts --file path/to/resume.xml
+//   npm run seed
+//   npm run seed -- path/to/resume.xml
 //
-// Requires DATABASE_URL in your .env.local (or Vercel env vars).
+// Requires DATABASE_URL in .env.development.local.
 
 import fs from 'fs';
 import path from 'path';
@@ -261,7 +261,7 @@ async function main() {
 
   if (!fs.existsSync(xmlPath)) {
     console.error(`❌  XML file not found: ${xmlPath}`);
-    console.error(`    Pass a path: npx tsx scripts/seed-xml.ts path/to/resume.xml`);
+    console.error(`    Pass a path: npm run seed -- path/to/resume.xml`);
     process.exit(1);
   }
 
@@ -308,23 +308,37 @@ async function main() {
     }
   }
 
-  await markSourceSynced(SOURCE_SLUG);
+  const failed = sections.length - inserted;
+  console.log(`\n${failed === 0 ? '✅' : '⚠️ '}  ${inserted}/${sections.length} sections upserted.`);
 
-  console.log(`\n🎉  Done — ${inserted}/${sections.length} sections upserted.`);
-  console.log(`    Source '${SOURCE_SLUG}' marked as synced.`);
-
-  // Clear stale cache entries for this source so users always get fresh answers
-  console.log('\n🗑️   Clearing stale cache entries for source: xml...');
-  try {
-    await sql`
-      DELETE FROM query_cache
-      WHERE sources_used @> ARRAY['xml']::TEXT[]
-    `;
-    console.log('    Cache cleared. ✓');
-  } catch (err) {
-    console.warn('    ⚠️  Cache clear failed (non-fatal):', err);
+  if (failed === 0) {
+    await markSourceSynced(SOURCE_SLUG);
+    console.log(`    Source '${SOURCE_SLUG}' marked as synced.`);
   }
 
+  // Clear every cached answer, not just those that used this source: new resume
+  // content can change answers that were built from other sources. This runs even
+  // if some upserts failed, because the content has already partly changed.
+  console.log('\n🗑️   Clearing all cached answers...');
+  let cacheCleared = false;
+  try {
+    await sql`DELETE FROM query_cache`;
+    cacheCleared = true;
+    console.log('    Cache cleared. ✓');
+  } catch (err) {
+    console.error('    ❌ Cache clear failed:', err);
+  }
+
+  if (failed > 0 || !cacheCleared) {
+    const problems = [
+      failed > 0 && `${failed} section(s) failed to upsert`,
+      !cacheCleared && 'the cache was not cleared, so old answers may still be served',
+    ].filter(Boolean).join('; ');
+    console.error(`\n❌  Seed incomplete: ${problems}. Fix the error above and run the seed again.`);
+    process.exit(1);
+  }
+
+  console.log('\n🎉  Done.');
 }
 
 main().catch(err => {

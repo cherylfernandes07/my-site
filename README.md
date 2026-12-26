@@ -59,8 +59,8 @@ AZURE_OPENAI_API_KEY=your_azure_key_here
 # Neon Postgres (Phase 1 response cache)
 DATABASE_URL=postgresql://user:password@host/database
 
-# Optional cache TTL in days (defaults to 30)
-CHAT_CACHE_TTL_DAYS=30
+# Optional cache TTL in days (defaults to 7)
+CHAT_CACHE_TTL_DAYS=7
 ```
 
 ### Development
@@ -362,11 +362,35 @@ Planned Phase 2 optimization:
 - Keep Neon as the shared server-side cache and localStorage as a fast device-level cache.
 - Add TTL and a clear-cache UI control to avoid stale answers.
 
-## If the resume.xml file changes,
+## If the resume.xml file changes
 
-1. In the Neon SQL Editor on Vercel, Clear the old cache (so stale answers don't get served after your content changes):
-sql DELETE FROM query_cache;
-2. Re-run the seed script from your local terminal:
-npx dotenv -e .env.development.local -- npx tsx scripts/seed-xml.ts
-The seed uses upsert so it will update existing rows in content_sections automatically — no need to delete them first. Only the cache needs manual clearing since cached answers may reference outdated content.
-FUTURE WORK: You can also automate the cache clear as part of the seed, Add it to the end of seed-xml.ts so it's one command instead of two.
+After editing `public/assets/docs/resume_template.xml`, run one command from the project root:
+
+```bash
+npm run seed
+```
+
+This updates the resume content the chat uses and clears all cached answers, so there is no need to run any SQL in Neon first.
+
+### What happens when it runs
+
+The command loads `DATABASE_URL` from `.env.development.local`, then runs `scripts/seed-xml.ts`, which:
+
+1. **Checks the token usage table.** Creates `token_usage_log` and its index if they don't exist yet.
+2. **Reads and parses the XML.** Splits the resume into sections such as contact, summary, each skill category, each job, education and projects, and extracts search keywords for each one. If the file is missing, can't be parsed or produces no sections, the script stops here and leaves the existing resume content and cache untouched.
+3. **Removes obsolete sections.** Deletes `xml` rows in `content_sections` that no longer match anything in the file, such as a job you removed or renamed.
+4. **Upserts the current sections.** Updates existing rows and inserts new ones, so running it repeatedly never creates duplicates.
+5. **Marks the source as synced.** Updates `last_synced_at` for the `xml` source, but only if every section was upserted.
+6. **Clears the answer cache.** Deletes every row in `query_cache`, including answers built from other sources, since new resume content could change those too. The next time someone asks a question, the answer is generated from the current content and cached again.
+
+### Check the output
+
+A successful run reports that all sections were upserted (for example, `25/25 sections upserted`), then `Cache cleared. ✓`, and ends with `Done.`
+
+If a section fails to upsert or the cache can't be cleared, the command ends with `Seed incomplete`, says what went wrong and exits with an error. Fix the problem and run `npm run seed` again; it is safe to repeat.
+
+### Good to know
+
+- **Database:** only the database in `.env.development.local` is updated. If production uses a different Neon database or branch, seed that one separately.
+- **Resume page:** `/resume` reads the XML file directly, not the database. Commit and deploy the updated file for the change to appear on the live site.
+- **Different file:** to seed from another XML file, pass its path: `npm run seed -- path/to/resume.xml`.
