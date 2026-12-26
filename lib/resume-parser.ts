@@ -114,6 +114,31 @@ export function parseResumeXml(xmlContent: string): ResumeSection[] {
     });
   });
 
+  // ── Work history overview ────────────────────────
+  // One section listing every job. A search returns only a few sections, so
+  // "list every company" can't be answered from the separate job sections.
+  if (jobs.length > 0) {
+    const content = [
+      `Work history: every company and job (${jobs.length} total)`,
+      ...jobs.map((job: any, i: number) => {
+        const company = String(job.company ?? `Company ${i + 1}`).trim();
+        const role    = job.title ?? job.role;
+        const dates   = [job.start, job.end ?? 'Present'].filter(Boolean).join(' – ');
+        const details = [role, dates, job.location].filter(Boolean).join(', ');
+        return `- ${company}: ${details}`;
+      }),
+    ].join('\n');
+
+    sections.push({
+      section_key: 'experience_overview',
+      title: 'Work History Overview',
+      content,
+      keywords: extractKeywords(
+        'work worked working history experience career company companies employer employers employment job jobs role roles position positions'
+      ),
+    });
+  }
+
   // ── Education ────────────────────────────────────
   // XML: <education><degree><school>...</school><credential>...</credential></degree></education>
   const degrees: any[] = resume.education?.degree ?? [];

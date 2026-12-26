@@ -4,13 +4,15 @@ A modern Next.js website featuring an XSLT-rendered resume with an integrated AI
 
 ## Overview
 
-This project combines a beautifully rendered resume (transformed from XML via XSLT) with an intelligent chat interface. Users can ask questions about the resume, and the AI assistant retrieves relevant context using Pinecone vector search with semantic understanding.
+This project combines a beautifully rendered resume (transformed from XML via XSLT) with an intelligent chat interface. Users can ask questions about the resume, and the assistant finds the most relevant resume sections in Postgres and has Gemini answer from those sections only.
 
 **Key Features:**
 - ✨ Resume rendered from XML using XSLT for clean, semantic markup
 - 💬 AI-powered chat with suggested starter questions
-- 🎯 RAG (Retrieval-Augmented Generation) using Pinecone for context-aware responses
+- 🎯 RAG (Retrieval-Augmented Generation) using Postgres full-text and keyword search
 - 📱 Responsive side-by-side layout (70% resume, 30% fixed chat panel)
+- 🔎 Instant resume search in the browser (Fuse.js) before any AI call
+- 🗄️ Shared answer cache for repeated questions
 - ⚡ Real-time streaming responses with loading indicators
 - 📝 Markdown rendering for rich chat formatting
 - 🔄 Auto-scrolling chat with smooth UX
@@ -21,7 +23,9 @@ This project combines a beautifully rendered resume (transformed from XML via XS
 - **Language:** TypeScript
 - **Styling:** Tailwind CSS
 - **LLM:** Google Gemini Flash via AI SDK v6
-- **Vector DB:** Pinecone (for semantic search)
+- **Database:** Neon Postgres (resume sections, search and answer cache)
+- **Browser search:** Fuse.js
+- **Testing:** Vitest
 - **XML Processing:** xslt-processor (pure JavaScript XSLT)
 - **Chat UI:** React Markdown for formatted responses
 
@@ -29,10 +33,10 @@ This project combines a beautifully rendered resume (transformed from XML via XS
 
 ### Prerequisites
 
-Use Node.js v20.19.6:
+Use Node.js 22.12 or later:
 
 ```bash
-nvm use 20.19.6
+nvm use 22
 ```
 
 ### Installation
@@ -43,20 +47,13 @@ npm install
 
 ### Environment Setup
 
-Create a `.env.local` file in the project root with the following:
+Create a `.env.development.local` file in the project root. Both `npm run dev` and `npm run seed` read it:
 
 ```bash
 # Google Generative AI API
 GOOGLE_GENERATIVE_AI_API_KEY=your_google_api_key_here
 
-# Pinecone Vector Database
-PINECONE_API_KEY=your_pinecone_api_key_here
-PINECONE_INDEX=your_index_name
-
-# Azure OpenAI (for embeddings, if using)
-AZURE_OPENAI_API_KEY=your_azure_key_here
-
-# Neon Postgres (Phase 1 response cache)
+# Neon Postgres (resume sections and answer cache)
 DATABASE_URL=postgresql://user:password@host/database
 
 # Optional cache TTL in days (defaults to 7)
@@ -65,11 +62,44 @@ CHAT_CACHE_TTL_DAYS=7
 
 ### Development
 
-Before first run with cache enabled, run this SQL in Neon SQL Editor (or your preferred Postgres client):
+Before the first run, create the tables in the Neon SQL Editor (or your preferred Postgres client):
 
 ```sql
+-- Where content comes from
+CREATE TABLE IF NOT EXISTS sources (
+	id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+	slug TEXT NOT NULL UNIQUE,
+	label TEXT NOT NULL,
+	last_synced_at TIMESTAMPTZ,
+	created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Required: the seed script saves sections under this source
+INSERT INTO sources (slug, label) VALUES ('xml', 'Resume XML')
+ON CONFLICT (slug) DO NOTHING;
+
+-- Resume sections the chatbot searches
+CREATE TABLE IF NOT EXISTS content_sections (
+	id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+	source_id UUID NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+	section_key TEXT NOT NULL,
+	title TEXT NOT NULL,
+	content TEXT NOT NULL,
+	keywords TEXT[] NOT NULL DEFAULT '{}',
+	updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+	UNIQUE (source_id, section_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_sections_keywords
+	ON content_sections USING GIN (keywords);
+
+CREATE INDEX IF NOT EXISTS idx_sections_fts
+	ON content_sections USING GIN (to_tsvector('english', title || ' ' || content));
+
+-- Answer cache
 CREATE TABLE IF NOT EXISTS query_cache (
-	question_hash TEXT PRIMARY KEY,
+	id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+	question_hash TEXT NOT NULL UNIQUE,
 	question_norm TEXT NOT NULL,
 	answer TEXT NOT NULL,
 	sources_used TEXT[] NOT NULL DEFAULT '{}',
@@ -82,31 +112,22 @@ CREATE TABLE IF NOT EXISTS query_cache (
 CREATE INDEX IF NOT EXISTS idx_query_cache_expires_at
 	ON query_cache(expires_at);
 
-CREATE TABLE IF NOT EXISTS token_usage_log (
-	id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-	user_id TEXT NOT NULL DEFAULT 'default',
-	total_tokens INT NOT NULL,
-	created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX IF NOT EXISTS idx_token_usage_log_user_created_at
-	ON token_usage_log(user_id, created_at);
+-- Counts how often each cached answer is reused
+CREATE OR REPLACE FUNCTION touch_cache_hit(p_hash TEXT) RETURNS VOID
+LANGUAGE sql AS $$
+	UPDATE query_cache
+	SET hit_count = hit_count + 1, last_hit_at = NOW()
+	WHERE question_hash = p_hash AND expires_at > NOW();
+$$;
 ```
 
-Token usage logs are stored in `token_usage_log`.
+Then load the resume into the database:
 
-- `user_id`: logical user identifier (currently defaults to `default`)
-- `total_tokens`: total tokens consumed for a model response
-- `created_at`: event timestamp for time-based reporting
-
-Quick verification query:
-
-```sql
-SELECT id, user_id, total_tokens, created_at
-FROM token_usage_log
-ORDER BY created_at DESC
-LIMIT 20;
+```bash
+npm run seed
 ```
+
+The seed also creates a `token_usage_log` table, which is reserved for usage tracking. Nothing writes to it yet.
 
 Run the development server:
 
@@ -123,42 +144,51 @@ npm run build
 npm start
 ```
 
+### Tests
+
+```bash
+npm test
+```
+
+The tests cover the resume parser, search words and the chat route. They use a fake database and a fake Gemini, so they need no API keys and cost nothing to run. Use `npm run test:watch` to rerun them as you edit.
+
 ## Project Structure
 
 ```
 my-site/
 ├── app/
 │   ├── api/
-│   │   └── chat/
-│   │       └── route.ts              # Chat API endpoint
+│   │   ├── chat/route.ts             # Answers questions: cache, search, Gemini
+│   │   └── sections/route.ts         # Sends sections to the browser for Fuse.js
 │   ├── components/
-│   │   └── chat.tsx                  # Chat UI component with auto-scroll
+│   │   └── chat.tsx                  # Chat UI and instant search
 │   ├── lib/
-│   │   ├── render-resume-html.ts     # XSLT transformation helper
-│   │   ├── knowledge.ts              # Knowledge base initialization
-│   │   ├── embeddings.ts             # Embedding generation
-│   │   └── pinecone.ts               # Pinecone client setup
+│   │   ├── knowledge.ts              # Not used yet
+│   │   └── render-resume-html.ts     # XSLT transformation helper
+│   ├── resume/page.tsx               # Resume on its own page
 │   ├── globals.css                   # Global styles
 │   ├── layout.tsx                    # Root layout
 │   └── page.tsx                      # Home page (70/30 resume + chat)
 ├── lib/
-│   ├── chunker.ts                    # Document chunking for embeddings
-│   ├── embeddings.ts                 # Shared embedding utilities
-│   └── pinecone.ts                   # Shared Pinecone utilities
-├── public/
-│   └── assets/
-│       └── docs/
-│           ├── resume_template.xml   # Resume source data
-│           ├── resume_template.xslt  # XSLT stylesheet for rendering
-│           └── images/               # Assets
+│   ├── db.ts                         # Neon client, resume search and answer cache
+│   ├── keywords.ts                   # Search words, shared by seeding and search
+│   ├── resume-parser.ts              # Splits the resume XML into sections
+│   ├── chunker.ts                    # Vector search experiment
+│   ├── embeddings.ts                 # Vector search experiment
+│   └── pinecone.ts                   # Vector search experiment
+├── public/assets/docs/
+│   ├── resume_template.xml           # Resume source data
+│   └── resume_template.xslt          # XSLT stylesheet for rendering
 ├── scripts/
-│   ├── ingest.ts                     # Ingest resume into Pinecone
-│   ├── test-embeddings.ts            # Test embedding generation
-│   └── test-pinecone.ts              # Test Pinecone connection
+│   ├── seed-xml.ts                   # Loads the resume into Neon
+│   ├── ingest.ts                     # Vector search experiment
+│   ├── test-embeddings.ts            # Vector search experiment
+│   └── test-pinecone.ts              # Vector search experiment
+├── tests/                            # Vitest tests and a fictional test resume
+├── next.config.ts
 ├── package.json
 ├── tsconfig.json
-├── tailwind.config.ts
-└── next.config.ts
+└── vitest.config.mts
 ```
 
 ## Features in Detail
@@ -189,12 +219,27 @@ The resume is transformed server-side from XML to HTML using XSLT, ensuring:
 
 ### RAG (Retrieval-Augmented Generation)
 
-Chat responses use context from the resume:
+**Preparing the resume:** `npm run seed` splits the resume XML into sections (each job, project, skill group and so on) and saves them in Postgres with search keywords.
 
-1. User question is embedded using Azure OpenAI/Claude embeddings
-2. Pinecone searches for similar resume sections
-3. Relevant context is sent to Gemini with the question
-4. Gemini generates a response grounded in resume data
+**Answering a question:**
+
+1. The browser searches the sections with Fuse.js and shows any matches instantly, with no AI call. The visitor can then choose **Ask Gemini**. If nothing matches, the question goes straight to Gemini.
+2. For the first question in a chat, the API checks the answer cache. Follow-ups skip it, because a question like "tell me more" means something different in each chat.
+3. Postgres finds up to 6 matching sections, ranked by full-text search and keyword overlap. For follow-ups, up to 3 more come from a search of the last three questions, which keeps the topic.
+4. Gemini gets those sections with the conversation, and is told to answer only from them and to say when the answer isn't there.
+5. The answer streams to the browser. Answers to first questions are saved in the cache.
+
+Search matches words, not meaning: the chatbot doesn't use embeddings. The Pinecone code in this repo is an earlier vector search experiment that isn't connected to the chat.
+
+### Why Fuse.js Runs First
+
+Many resume questions can be answered by showing the matching section, so the chat searches in the browser before calling Gemini:
+
+- **Saves tokens:** Gemini is only called when the visitor clicks **Ask Gemini**, or when nothing matches.
+- **Responds instantly:** the sections load once with the page, so searching them needs no further server requests.
+- **Works as a backup:** if the Gemini quota runs out, visitors can still search the resume.
+
+The tradeoff is one extra click to get an AI answer.
 
 ## Chat Integration
 
@@ -214,10 +259,7 @@ When deploying to Vercel, configure these environment variables in your project 
 
 **Required variables:**
 - `GOOGLE_GENERATIVE_AI_API_KEY` - Google Generative AI API key
-- `PINECONE_API_KEY` - Pinecone API key
-- `PINECONE_INDEX` - Your Pinecone index name
-- `AZURE_OPENAI_API_KEY` - Azure OpenAI key (if using for embeddings)
-- `DATABASE_URL` - Neon Postgres connection string (for persistent response cache)
+- `DATABASE_URL` - Neon Postgres connection string (resume sections and answer cache)
 
 After saving, redeploy the project so the API route can access these variables at runtime.
 
@@ -226,36 +268,40 @@ After saving, redeploy the project so the API route can access these variables a
 | Variable | Purpose | Required |
 |----------|---------|----------|
 | `GOOGLE_GENERATIVE_AI_API_KEY` | Gemini Flash LLM | ✅ Yes |
-| `PINECONE_API_KEY` | Vector database auth | ✅ Yes |
-| `PINECONE_INDEX` | Pinecone index name | ✅ Yes |
-| `AZURE_OPENAI_API_KEY` | Embedding generation | ✅ Yes |
-| `DATABASE_URL` | Neon Postgres response cache | ✅ Yes for cache |
-| `CHAT_CACHE_TTL_DAYS` | Cache expiration window in days | Optional |
+| `DATABASE_URL` | Neon Postgres: resume sections and answer cache | ✅ Yes |
+| `CHAT_CACHE_TTL_DAYS` | Cache expiration window in days (default 7) | Optional |
+| `PINECONE_API_KEY`, `PINECONE_INDEX`, `WEBSITE_URL` | Vector search experiment only | No |
 
 ## Scripts
 
-### Ingest Resume into Pinecone
-
-Chunk and embed the resume, then upload to Pinecone:
+### Load the Resume into Neon
 
 ```bash
-npx ts-node scripts/ingest.ts
+npm run seed
 ```
 
-### Test Embeddings
+See [If the resume.xml file changes](#if-the-resumexml-file-changes) for what it does.
+
+### Vector Search Experiment
+
+The chatbot doesn't use these. They embed the resume with Gemini and upload it to Pinecone.
+
+Chunk, embed and upload the resume:
+
+```bash
+npx dotenv -e .env.development.local -- npx tsx scripts/ingest.ts
+```
 
 Verify embedding generation is working:
 
 ```bash
-npx ts-node scripts/test-embeddings.ts
+npx dotenv -e .env.development.local -- npx tsx scripts/test-embeddings.ts
 ```
-
-### Test Pinecone Connection
 
 Verify Pinecone connection and index:
 
 ```bash
-npx ts-node scripts/test-pinecone.ts
+npx dotenv -e .env.development.local -- npx tsx scripts/test-pinecone.ts
 ```
 
 ## Safety Guardrails
@@ -268,13 +314,13 @@ Current layers are implemented in `app/api/chat/route.ts`:
 	- Checks the latest user message for blocked sensitive terms (for example: password, credit card, ssn, social security).
 	- Returns `400` without calling the model when blocked content is detected.
 2. Behavioral guardrails:
-	- Sends a system instruction to the model to keep responses respectful, constructive, and within policy.
-	- Tells the assistant to decline harmful or sensitive requests.
+	- Tells Gemini to answer only from the resume sections it is given.
+	- Tells it to say so clearly when the answer isn't there.
 
 Why this helps:
 
 - Prevents some risky prompts before they reach Gemini.
-- Reinforces safe behavior during generation.
+- Reduces made-up answers about the resume.
 - Uses multiple checks instead of relying on a single safety mechanism.
 
 ## AI SDK v6 Protocol Pairing
@@ -295,7 +341,7 @@ export async function POST(req: Request) {
 
 	const result = streamText({
 		model: google("gemini-flash-latest"),
-		messages: convertToModelMessages(messages),
+		messages: await convertToModelMessages(messages),
 	});
 
 	return result.toUIMessageStreamResponse();
@@ -316,7 +362,7 @@ Most common cause:
 
 Fix checklist:
 
-1. Confirm `app/api/chat/route.ts` uses `convertToModelMessages(messages)`.
+1. Confirm `app/api/chat/route.ts` uses `await convertToModelMessages(messages)`.
 2. Confirm `app/api/chat/route.ts` returns `toUIMessageStreamResponse()`.
 3. Confirm `app/components/chat.tsx` imports `useChat` from `@ai-sdk/react`.
 4. In browser dev tools, confirm response header `x-vercel-ai-ui-message-stream: v1`.
@@ -377,7 +423,7 @@ This updates the resume content the chat uses and clears all cached answers, so 
 The command loads `DATABASE_URL` from `.env.development.local`, then runs `scripts/seed-xml.ts`, which:
 
 1. **Checks the token usage table.** Creates `token_usage_log` and its index if they don't exist yet.
-2. **Reads and parses the XML.** Splits the resume into sections such as contact, summary, each skill category, each job, education and projects, and extracts search keywords for each one. If the file is missing, can't be parsed or produces no sections, the script stops here and leaves the existing resume content and cache untouched.
+2. **Reads and parses the XML.** Splits the resume into sections such as contact, summary, each skill category, each job, an overview of all jobs, education and projects, and extracts search keywords for each one. If the file is missing, can't be parsed or produces no sections, the script stops here and leaves the existing resume content and cache untouched.
 3. **Removes obsolete sections.** Deletes `xml` rows in `content_sections` that no longer match anything in the file, such as a job you removed or renamed.
 4. **Upserts the current sections.** Updates existing rows and inserts new ones, so running it repeatedly never creates duplicates.
 5. **Marks the source as synced.** Updates `last_synced_at` for the `xml` source, but only if every section was upserted.
@@ -385,7 +431,7 @@ The command loads `DATABASE_URL` from `.env.development.local`, then runs `scrip
 
 ### Check the output
 
-A successful run reports that all sections were upserted (for example, `25/25 sections upserted`), then `Cache cleared. ✓`, and ends with `Done.`
+A successful run reports that all sections were upserted (for example, `26/26 sections upserted`), then `Cache cleared. ✓`, and ends with `Done.`
 
 If a section fails to upsert or the cache can't be cleared, the command ends with `Seed incomplete`, says what went wrong and exits with an error. Fix the problem and run `npm run seed` again; it is safe to repeat.
 

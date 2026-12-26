@@ -53,7 +53,7 @@ Independent AI projects include a multi-agent travel planner and an insurance ve
     <skill>LangGraph / LangChain, LangSmith</skill>
     <skill>CrewAI / AutoGen</skill>
     <skill>MCP / A2A Protocol</skill>
-    <skill>Rag Chabots and Personal Agents</skill>
+    <skill>Rag ChatBots and Personal Agents</skill>
     <skill>Scikit-learn</skill>
   </category>
 
@@ -161,7 +161,7 @@ Independent AI projects include a multi-agent travel planner and an insurance ve
   <start>Apr 2013</start>
   <end>Nov 2015</end>    
   <bullets>
-    <bullet>Reduced high-risk security findings by 30%\\ by integrating Java security modules into secure file storage and sharing products on AWS and Azure, and implemented FIDO-based two-factor authentication for banking and enterprise customers.
+    <bullet>Reduced high-risk security findings by 30% by integrating Java security modules into secure file storage and sharing products on AWS and Azure, and implemented FIDO-based two-factor authentication for banking and enterprise customers.
   </bullet>
   </bullets>
 </job>

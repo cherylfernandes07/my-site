@@ -23,6 +23,7 @@ describe('parseResumeXml with the test resume', () => {
       'skills.cloud_devops',
       'experience.acme_health_inc_',
       'experience.globex',
+      'experience_overview',
       'education.state_university',
       'certifications',
       'project.trip_planner',
@@ -36,6 +37,16 @@ describe('parseResumeXml with the test resume', () => {
     expect(job.content).toContain('Dates: Aug 2018 – July 2025');
     expect(job.content).toContain('- Led a patient monitoring redesign.');
     expect(job.content).toContain('- Shipped Angular components.');
+  });
+
+  it('lists every job in one overview section', () => {
+    expect(byKey('experience_overview').content).toBe(
+      [
+        'Work history: every company and job (2 total)',
+        '- Acme Health, Inc.: Senior Engineer, Aug 2018 – July 2025, Redwood City, CA',
+        '- Globex: Developer, Jan 2026 – Present',
+      ].join('\n')
+    );
   });
 
   it('shows a job with no end date as Present', () => {
@@ -85,6 +96,11 @@ describe('parseResumeXml with the real resume', () => {
     const found = sections.filter(s => s.section_key.startsWith(prefix));
     expect(found).toHaveLength(count(xml, tag));
     expect(found.length).toBeGreaterThan(0);
+  });
+
+  it('lists every job in the overview', () => {
+    const overview = sections.find(s => s.section_key === 'experience_overview');
+    expect(overview?.content.match(/^- /gm)).toHaveLength(count(xml, 'job'));
   });
 
   it('has a title and content in every section', () => {
