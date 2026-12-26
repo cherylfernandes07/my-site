@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fictional resume used only by tests, so edits to the real one can't break them. -->
+<resume>
+  <personal>
+    <name>Sam Sample</name>
+    <title>Software Engineer</title>
+    <location>Springfield</location>
+  </personal>
+  <summary>
+    Engineer who builds web apps.
+  </summary>
+  <skills>
+    <category name="Languages">
+      <skill>Go</skill>
+      <skill>TypeScript</skill>
+    </category>
+    <category name="Cloud &amp; DevOps">
+      <skill>Docker</skill>
+    </category>
+  </skills>
+  <experience>
+    <job>
+      <company>Acme Health, Inc.</company>
+      <title>Senior Engineer</title>
+      <location>Redwood City, CA</location>
+      <start>Aug 2018</start>
+      <end>July 2025</end>
+      <bullets>
+        <bullet>Led a patient monitoring redesign.</bullet>
+        <bullet>Shipped Angular components.</bullet>
+      </bullets>
+    </job>
+    <job>
+      <company>Globex</company>
+      <title>Developer</title>
+      <start>Jan 2026</start>
+      <bullets>
+        <bullet>Built reports.</bullet>
+      </bullets>
+    </job>
+  </experience>
+  <education>
+    <degree>
+      <school>State University</school>
+      <credential>BS Computer Science</credential>
+    </degree>
+  </education>
+  <certifications>
+    <cert>
+      <name>Cloud Basics</name>
+      <issuer>Example Org</issuer>
+      <grade>95%</grade>
+    </cert>
+  </certifications>
+  <projects>
+    <project>
+      <name>Trip Planner</name>
+      <description>Plans trips with agents.</description>
+      <link>https://example.com/trip</link>
+    </project>
+  </projects>
+  <other>
+    <category name="Awards &amp; Community">
+      <item>Mentor</item>
+    </category>
+  </other>
+</resume>

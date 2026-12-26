@@ -65,7 +65,11 @@ export async function POST(req: Request) {
   }
 
   // ── Step 1: Check cache ──────────────────────────
-  const cached = await getCachedAnswer(lastMessage);
+  // Only for the first question in a chat. The cache looks up the last message
+  // alone, so a follow-up like "tell me more" could otherwise return an answer
+  // from someone else's conversation.
+  const isFirstQuestion = messages.length === 1;
+  const cached = isFirstQuestion ? await getCachedAnswer(lastMessage) : null;
 
   if (cached) {
     if (isDev) {
@@ -130,7 +134,9 @@ export async function POST(req: Request) {
     system: systemPrompt,
     messages: modelMessages,
     onFinish: async ({ text }) => {
-      await setCachedAnswer(lastMessage, text, sourcesUsed);
+      if (isFirstQuestion) {
+        await setCachedAnswer(lastMessage, text, sourcesUsed);
+      }
     },
   });
 
